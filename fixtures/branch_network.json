@@ -1,0 +1,34 @@
+{
+  "routers": [
+    {
+      "name": "edge",
+      "interfaces": [
+        {"name": "lan", "cidr": "192.168.10.1/24"},
+        {"name": "uplink", "cidr": "10.0.0.1/30"}
+      ],
+      "routes": [
+        {"prefix": "0.0.0.0/0", "next_hop": "10.0.0.2", "metric": 20},
+        {"prefix": "192.168.20.0/24", "next_hop": "10.0.0.2", "metric": 10}
+      ]
+    },
+    {
+      "name": "core",
+      "interfaces": [
+        {"name": "edge-link", "cidr": "10.0.0.2/30"},
+        {"name": "branch-link", "cidr": "10.0.1.1/30"}
+      ],
+      "routes": [
+        {"prefix": "192.168.10.0/24", "next_hop": "10.0.0.1"},
+        {"prefix": "192.168.20.0/24", "next_hop": "10.0.1.2"}
+      ]
+    },
+    {
+      "name": "branch",
+      "interfaces": [
+        {"name": "core-link", "cidr": "10.0.1.2/30"},
+        {"name": "lan", "cidr": "192.168.20.1/24"}
+      ],
+      "routes": [{"prefix": "192.168.10.0/24", "next_hop": "10.0.1.1"}]
+    }
+  ]
+}
