@@ -8,8 +8,34 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+MAX_SNAPSHOT_BYTES = 1024 * 1024
+
+
 class InputError(ValueError):
     """The snapshot or requested destination is not valid."""
+
+
+def unique_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise InputError(f"Duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
+def read_snapshot(path: Path) -> object:
+    """Bound input size and reject malformed UTF-8 or duplicate keys."""
+    with path.open("rb") as handle:
+        data = handle.read(MAX_SNAPSHOT_BYTES + 1)
+    if len(data) > MAX_SNAPSHOT_BYTES:
+        raise InputError("Snapshot exceeds 1 MiB limit")
+    try:
+        return json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+    except UnicodeDecodeError as exc:
+        raise InputError("Snapshot must be UTF-8 JSON") from exc
+    except RecursionError as exc:
+        raise InputError("Snapshot nesting depth is excessive") from exc
 
 
 def address(value: object) -> ipaddress.IPv4Address:
@@ -121,7 +147,7 @@ def select_route(router: Router, dest: ipaddress.IPv4Address) -> tuple[Route, ..
 
 def audit(routers: dict[str, Router], source: str, destination: str, max_hops: int = 16) -> dict:
     dest = address(destination)
-    if source not in routers:
+    if not isinstance(source, str) or source not in routers:
         raise InputError(f"Unknown source router: {source!r}")
     if type(max_hops) is not int or not 1 <= max_hops <= 128:
         raise InputError("max_hops must be between 1 and 128")
@@ -177,6 +203,10 @@ def audit(routers: dict[str, Router], source: str, destination: str, max_hops: i
             return result("AMBIGUOUS", "Next hop matches multiple interfaces")
         link = outgoing[0]
         step["interface"] = link.name
+        if link.cidr.network.prefixlen < 31 and hop in (
+            link.cidr.network.network_address, link.cidr.network.broadcast_address
+        ):
+            return result("INVALID_NEXT_HOP", f"{hop} is a link network/broadcast address")
         if hop not in owner:
             return result("UNKNOWN_NEXT_HOP", f"No modeled router owns {hop}")
         neighbor, incoming = owner[hop]
@@ -198,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-hops", type=int, default=16)
     args = parser.parse_args(argv)
     try:
-        raw = json.loads(args.topology.read_text(encoding="utf-8"))
+        raw = read_snapshot(args.topology)
         report = audit(load_topology(raw), args.source, args.destination, args.max_hops)
     except (OSError, json.JSONDecodeError, InputError) as exc:
         print(json.dumps({"status": "INPUT_ERROR", "reason": str(exc)}, indent=2))

@@ -37,6 +37,10 @@ The snapshot uses router names, named IPv4 interfaces, and static routes with a 
 
 This lab intentionally does not simulate OSPF, RIP, BGP, routing protocol administrative distance, recursive next-hop resolution, ECMP load balancing, ARP, VLANs, ACLs, forwarding state, packet loss, or physical connectivity. Use only synthetic or sanitized lab snapshots. `REACHED` means a modeled path to the destination network or router interface, not a successful ping.
 
-## Status
+## Input and fault handling
 
-Working first iteration: 16 local unit/CLI tests passed. GitHub Actions is configured; its run must be checked before claiming CI has passed. See [project report](PROJECT_REPORT.md).
+Snapshots must be UTF-8 JSON, at most 1 MiB; duplicate JSON keys and invalid metrics are rejected. Network/broadcast next-hop addresses on links with prefixes shorter than /31 are reported as `INVALID_NEXT_HOP`. /31 point-to-point links retain both host addresses.
+
+## Verification
+
+The release candidate passes 22 standard-library unit/CLI tests locally. The previous 16-test revision passed GitHub Actions on Python 3.10 and 3.12; the new revision requires its own CI result. See the [captured demo](docs/DEMO.md) and [project report](PROJECT_REPORT.md).
