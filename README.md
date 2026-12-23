@@ -43,4 +43,4 @@ Snapshots must be UTF-8 JSON, at most 1 MiB; duplicate JSON keys and invalid met
 
 ## Verification
 
-The release candidate passes 22 standard-library unit/CLI tests locally. The previous 16-test revision passed GitHub Actions on Python 3.10 and 3.12; the new revision requires its own CI result. See the [captured demo](docs/DEMO.md) and [project report](PROJECT_REPORT.md).
+The 22-test revision passed locally and in GitHub Actions on Python 3.10 and 3.12 on 23 Dec 2026. Both jobs ran all 22 tests against main commit `2bdd93c` and reported `OK` ([CI run 51268595044](https://github.com/imranktk844-sys/ipv4-route-path-audit/actions/runs/51268595044)). See the [captured demo](docs/DEMO.md) and [project report](PROJECT_REPORT.md).
