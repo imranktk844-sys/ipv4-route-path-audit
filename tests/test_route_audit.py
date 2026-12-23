@@ -2,10 +2,11 @@ import copy
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from route_audit import InputError, audit, load_topology
+from route_audit import InputError, MAX_SNAPSHOT_BYTES, audit, load_topology, read_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "branch_network.json"
@@ -86,6 +87,50 @@ class AuditTests(unittest.TestCase):
         self.raw["routers"][1]["interfaces"][0]["cidr"] = "10.0.0.2"
         with self.assertRaisesRegex(InputError, "requires IPv4 address/prefix"):
             load_topology(self.raw)
+
+    def test_invalid_network_and_broadcast_next_hop(self):
+        for hop in ("10.0.1.0", "10.0.1.3"):
+            with self.subTest(hop=hop):
+                self.raw["routers"][1]["routes"][-1]["next_hop"] = hop
+                self.assertEqual(self.audit_path()["status"], "INVALID_NEXT_HOP")
+
+    def test_point_to_point_31_retains_both_hosts(self):
+        self.raw["routers"][1]["interfaces"][1]["cidr"] = "10.0.1.0/31"
+        self.raw["routers"][2]["interfaces"][0]["cidr"] = "10.0.1.1/31"
+        self.raw["routers"][1]["routes"][-1]["next_hop"] = "10.0.1.1"
+        self.assertEqual(self.audit_path()["status"], "REACHED")
+
+    def test_duplicate_json_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "invalid.json"
+            path.write_text('{"routers": [], "routers": []}')
+            with self.assertRaisesRegex(InputError, "Duplicate JSON key"):
+                read_snapshot(path)
+
+    def test_oversized_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "oversized.json"
+            path.write_bytes(b" " * (MAX_SNAPSHOT_BYTES + 1))
+            with self.assertRaisesRegex(InputError, "1 MiB"):
+                read_snapshot(path)
+
+    def test_invalid_utf8_returns_cli_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "invalid.json"
+            path.write_bytes(b"\xff")
+            command = [sys.executable, str(ROOT / "route_audit.py"), str(path),
+                       "--source", "edge", "--destination", "192.168.20.42"]
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stdout)["status"], "INPUT_ERROR")
+
+    def test_invalid_metric_and_source_type(self):
+        self.raw["routers"][0]["routes"][0]["metric"] = True
+        with self.assertRaisesRegex(InputError, "positive integer"):
+            self.audit_path()
+        self.raw["routers"][0]["routes"][0]["metric"] = 1
+        with self.assertRaisesRegex(InputError, "Unknown source"):
+            self.audit_path(source=[])
 
     def test_cli_exit_codes(self):
         base = [sys.executable, str(ROOT / "route_audit.py"), str(FIXTURE), "--source", "edge", "--destination"]
